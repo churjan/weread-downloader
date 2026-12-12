@@ -5,7 +5,7 @@ export default defineConfig({
   manifest: {
     name: '微信读书下载',
     minimum_chrome_version: '116',
-    description: '在阅读页下载当前书籍，自动识别 EPUB、TXT 和 PDF。',
+    description: '微信读书网页版下载插件，自动识别书籍格式，支持一键下载 EPUB、TXT 或平台提供的原版 PDF。',
     icons: {
       16: 'icons/16.png',
       32: 'icons/32.png',

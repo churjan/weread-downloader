@@ -5,7 +5,7 @@
 <h1 align="center">WeRead Downloader</h1>
 
 <p align="center">
-  <strong>Automatically detect the book format on WeRead and export EPUB, TXT, or the original PDF provided by the platform with one click.</strong>
+  <strong>This Chrome extension automatically detects the book format on WeRead. Download an EPUB, a TXT file, or the original PDF provided by WeRead with one click.</strong>
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
 <p align="center"><a href="README.md">简体中文</a> · English</p>
 
 <p align="center">
-  <img src="docs/images/button-states.webp" width="896" alt="Download controls, chapter progress, retry options, and export status in light and dark modes">
+  <img src="docs/images/button-states.webp" width="896" alt="Download controls, chapter progress, retry options, and download status in light and dark modes">
 </p>
 
 ## Installation
@@ -30,14 +30,14 @@
 
 ## Download a book
 
-Sign in to [WeRead](https://weread.qq.com/), open a book, and click the **download icon** above the table of contents in the right toolbar. Keep the reading tab open during export.
+Sign in to [WeRead](https://weread.qq.com/), open a book, and click the **download icon** above the table of contents in the right toolbar. Keep the reading tab open until the download finishes.
 
 > The screenshots show v1.1.0 with sample data. In v1.0.0, click “下载本书” (Download this book) in the lower-right corner of the reading page.
 
 - **Check progress.** Click the blue progress ring. For EPUB and TXT, the panel shows the estimated time remaining, chapter timings, and retries for the last six chapters. Click “全部记录” (All records) to see every chapter in this download.
 - **Collapse or cancel.** Click the chevron to collapse the chapter list or click outside the panel to hide it. The download continues. To cancel, click × in the upper-right corner of the panel.
 - **Retry a chapter.** If automatic retries fail, click “重试本章” (Retry chapter) to resume from that chapter.
-- **Download again.** The extension stores download history locally in your browser. Reopen a book and click “重新下载” (Download again) to export another copy.
+- **Download again.** The extension stores download history locally in your browser. Reopen a book and click “重新下载” (Download again) to download another copy.
 
 ## Restore missing EPUB images
 
