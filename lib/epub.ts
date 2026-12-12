@@ -130,7 +130,7 @@ export class Epub {
       issues.push({ kind: 'resource', location: title, name, source, reason, repaired: false });
     };
     root.querySelectorAll('script,iframe,object,embed,link,meta,base,form,style,source').forEach(el => el.remove());
-    const coverPage = prepareCoverPage(root);
+    const coverPage = prepareCoverPage(root, title, this.coverSource);
     sanitizeSvg(root, report);
     convertFootnotes(root);
     for (const el of root.querySelectorAll('*')) {

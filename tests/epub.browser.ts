@@ -118,6 +118,26 @@ export async function runEpubBrowserTests() {
     check(coverManifest.includes(`href="${coverPath}" media-type="image/png" properties="cover-image"`), '封面章节与 EPUB 封面元数据引用同一图片');
     check(calls.filter(url => url === coverUrl).length === 1 && !calls.some(url => url.includes('device_phone_frontcover')), '占位封面不发出 404 请求，真实封面只获取一次');
     check(covered.issues.length === 0, '成功替换封面后不误报缺图');
+    const relativeCover = new Epub(coverUrl);
+    const coverMarkup = '<img src="../Images/cover.jpg" alt="封面" />';
+    const beforeCover = calls.length;
+    await relativeCover.add('封面', coverMarkup, '', signal);
+    await relativeCover.loadCover(coverBook, signal);
+    const relativeFiles = unzipSync(relativeCover.build(coverBook, signal));
+    check(!relativeCover.issues.length && calls.length === beforeCover + 1 && calls[beforeCover] === coverUrl,
+      '封面章节的 ../Images/cover.jpg 直接复用书籍封面，只请求一次');
+    check(strFromU8(relativeFiles['EPUB/ch1.xhtml']!).includes('src="images/1.png"') &&
+      !!relativeFiles['EPUB/images/1.png'] && strFromU8(relativeFiles['EPUB/book.opf']!).includes('properties="cover-image"'),
+      '相对路径封面写入章节与封面元数据');
+    const otherCover = new Epub(coverUrl);
+    await otherCover.add('正文', coverMarkup, '', signal);
+    check(otherCover.issues[0]?.source === '../Images/cover.jpg', '正文同名图片保留原始资源路径');
+    const retryCover = new Epub(repair);
+    await retryCover.add('封面', coverMarkup, '', signal);
+    const coverIssue = retryCover.issues[0];
+    await coverIssue?.retry?.();
+    check(coverIssue?.source === repair && !!coverIssue.repaired && calls.at(-1) === repair,
+      '封面加载失败时重试真实地址并恢复章节图片');
     const coverCssPath = coverPage.querySelector('link')?.getAttribute('href');
     check(!!coverCssPath && !!coverFiles['EPUB/' + coverCssPath], '封面有独立的页面适配样式');
     const frame = document.createElement('iframe');

@@ -17,13 +17,19 @@ export const coverPageStyles = `html,body{margin:0;padding:0}
 .weread-cover{margin:0;padding:0;text-align:center;text-indent:0}
 .weread-cover img{display:block;width:100%;max-width:100%;height:auto;margin:0 auto}`;
 
-/** Replace reader-only cover layout only when the chapter contains that image alone. */
-export function prepareCoverPage(root: DocumentFragment): boolean {
+/** A generic cover.jpg can also be a real illustration outside the cover chapter. */
+export function prepareCoverPage(root: DocumentFragment, title: string, cover?: string): boolean {
   const images = root.querySelectorAll('img');
   const image = images[0];
   const text = root.textContent?.replace(/\s/g, '') || '';
-  if (images.length !== 1 || !image || !isCoverPlaceholder(image.getAttribute('src') || '') ||
+  if (images.length !== 1 || !image ||
       (text !== '' && text !== '封面') || root.querySelector('svg,table,audio,video,hr')) return false;
+  const src = image.getAttribute('src')?.trim() || '';
+  if (!isCoverPlaceholder(src)) {
+    if (title.trim() !== '封面' || !/^(?:\.\.?\/)*Images\/cover\.jpg(?:[?#].*)?$/i.test(src) ||
+        !cover?.trim() || isCoverPlaceholder(cover)) return false;
+    image.setAttribute('src', cover);
+  }
   const wrapper = root.ownerDocument.createElement('div');
   wrapper.className = 'weread-cover';
   image.removeAttribute('width');
