@@ -16,9 +16,7 @@
 
 <p align="center"><a href="README.md">简体中文</a> · English</p>
 
-<p align="center">
-  <img src="docs/images/button-states.webp" width="896" alt="Download controls, chapter progress, retry options, and download status in light and dark modes">
-</p>
+https://github.com/user-attachments/assets/7dc13ca3-b06e-49ad-8e87-c8dccff2e7d3
 
 ## Installation
 

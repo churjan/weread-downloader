@@ -16,9 +16,7 @@
 
 <p align="center">简体中文 · <a href="README-en.md">English</a></p>
 
-<p align="center">
-  <img src="docs/images/button-states.webp" width="896" alt="浅色和深色模式下的下载入口、章节进度、失败重试和下载提示">
-</p>
+https://github.com/user-attachments/assets/7dc13ca3-b06e-49ad-8e87-c8dccff2e7d3
 
 ## 安装
 
