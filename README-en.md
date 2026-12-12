@@ -16,52 +16,41 @@
 
 <p align="center"><a href="README.md">简体中文</a> · English</p>
 
-## Features
-
-- Detects the book format: EPUB, TXT, or the original PDF when available.
-- Shows progress, supports cancellation, chapter retries, missing-image retries, and repaired EPUB exports.
-- Keeps a local download history. Click “重新下载” (Download again) to export another copy.
-
 <p align="center">
-  <img src="docs/images/button-states.webp" width="740" alt="Download button examples: ready, downloading, export submitted, and chapter retry">
+  <img src="docs/images/button-states.webp" width="896" alt="Download controls, chapter progress, retry options, and export status in light and dark modes">
 </p>
 
-## Installation and usage
+## Installation
 
-Requires **Chrome 116+**. Install the prebuilt extension directly; no Node.js installation or local development server is needed.
+1. Use **Chrome 116+**. Download the extension ZIP from the [release assets](https://github.com/churjan/weread-downloader/releases). Skip the **Source code** archives.
+2. Extract the ZIP to a permanent folder. Open `chrome://extensions/` and enable **Developer mode** in the upper right.
+3. Click **Load unpacked** and select the folder containing `manifest.json`. Keep the folder in place after installation.
 
-1. Go to [Releases](https://github.com/churjan/weread-downloader/releases) and download the extension ZIP package from the release assets. Do not download the **Source code** archive.
-2. Extract the package to a permanent folder and keep that folder in place.
-3. Open `chrome://extensions/`, enable **Developer mode** in the upper right, click **Load unpacked**, and select the extracted folder containing `manifest.json`.
-4. Sign in to [WeRead](https://weread.qq.com/), open a book, and click “下载本书” (Download this book) at the bottom right of the reading page.
+**To update**, extract the new ZIP over the existing folder, click **Reload** on the extension card, then refresh the WeRead tab.
 
-To update, download the new package and extract it over the existing extension folder. Click **Reload** on the extensions page, then refresh the reading page.
+## Download a book
+
+Sign in to [WeRead](https://weread.qq.com/), open a book, and click the **download icon** above the table of contents in the right toolbar. Keep the reading tab open during export.
+
+> The screenshots show v1.1.0 with sample data. In v1.0.0, click “下载本书” (Download this book) in the lower-right corner of the reading page.
+
+- **Check progress.** Click the blue progress ring. For EPUB and TXT, the panel shows the estimated time remaining, chapter timings, and retries for the last six chapters. Click “全部记录” (All records) to see every chapter in this download.
+- **Collapse or cancel.** Click the chevron to collapse the chapter list or click outside the panel to hide it. The download continues. To cancel, click × in the upper-right corner of the panel.
+- **Retry a chapter.** If automatic retries fail, click “重试本章” (Retry chapter) to resume from that chapter.
+- **Download again.** The extension stores download history locally in your browser. Reopen a book and click “重新下载” (Download again) to export another copy.
+
+## Restore missing EPUB images
+
+Click “全部重试” (Retry all) or open “查看资源详情” (Resource details) to retry individual images. Once images are restored, click **“下载修复版 EPUB” (Download repaired EPUB)** to save a new file. The original download stays unchanged.
+
+<p align="center">
+  <img src="docs/images/repair-epub.webp" width="896" alt="Retrying missing images on the left and saving a repaired EPUB on the right">
+</p>
 
 ## Notes
 
-- Keep the reading tab open during export. Available content depends on your account's reading access and the resources provided by WeRead.
-- EPUB exports include a table of contents, cover, and inline images. Missing images, missing styles, and unsupported resources are reported.
-- Ordinary success messages close after five seconds. Warnings and errors stay visible for review and retries.
-- Download history stays in the extension's local browser storage. You can download again after deleting a file.
-
-## Development
-
-Built with WXT, TypeScript, and fflate.
-
-Development and source builds require **Node.js 22.12+**. Download the source, then run these commands in the project folder:
-
-```sh
-npm ci                # Install dependencies
-npm run dev           # Development mode
-npm run check         # Type checking
-npm test              # Unit tests
-npm run test:browser  # Browser checks with controlled fixtures
-npm run build         # Build the extension
-```
-
-After building, use **Load unpacked** on the extensions page and select `.output/chrome-mv3`.
-
-Browser checks require a local Chrome / Edge installation. Set `CHROME_PATH` to use a specific executable.
+- Available content depends on your account's reading access and the resources WeRead provides. Original PDFs are available only for books that WeRead offers in that format.
+- “已提交下载” means the extension has handed the file to your browser. Check your browser's downloads to confirm it was saved.
 
 ## License
 

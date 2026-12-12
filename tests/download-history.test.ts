@@ -154,13 +154,16 @@ function exportFixture(t: TestContext, fail = false) {
   // Revoke the test Blob URL immediately instead of leaving a 60-second timer.
   t.mock.method(globalThis, 'setTimeout', (fn: () => void, ms: number) => timeout(fn, ms === 60_000 ? 0 : ms));
   const controller = new AbortController();
+  const events: string[] = [];
   const ui = {
-    update() {},
+    update(status: import('../lib/export').DownloadStatus) {
+      if (status.chapter) events.push(status.chapter.state);
+    },
     retry: async () => { controller.abort(new Error('用户取消')); throw controller.signal.reason; },
   };
   return {
     run: () => downloadBook('https://weread.qq.com/web/reader/book', controller.signal, ui),
-    messages, fetched,
+    messages, fetched, events,
     get saves() { return saves; },
   };
 }
@@ -169,6 +172,7 @@ test('首次下载直接导出，提交文件后才记入历史', async t => {
   const fixture = exportFixture(t);
   const result = await fixture.run();
   assert.equal(result?.label, 'TXT 已提交下载');
+  assert.deepEqual(fixture.events, ['reading', 'complete']);
   assert.equal(fixture.saves, 1);
   assert.deepEqual(fixture.messages.map(message => message.kind), ['history-record']);
 });

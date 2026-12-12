@@ -7,14 +7,19 @@ import { Epub, type ImageIssue } from './epub';
 export interface DownloadStatus {
   label: string;
   detail?: string;
-  chapter?: { index: number; total: number };
+  chapter?: {
+    index: number; total: number; title: string; book: string;
+    state: 'reading' | 'retrying' | 'complete';
+    eta?: string;
+  };
   warning?: boolean;
+  packing?: boolean;
   images?: { issues: ImageIssue[]; save(): DownloadStatus };
 }
 
 interface Feedback {
   update(status: DownloadStatus): void;
-  retry(text: string): Promise<void>;
+  retry(text: string, title: string): Promise<void>;
 }
 
 function resourceFor(bookId: string) {
@@ -79,13 +84,19 @@ export async function downloadBook(url: string, signal: AbortSignal, ui: Feedbac
   let format: TextFormat | undefined = hint === 'txt' || hint === 'epub' ? hint : undefined;
   const epub = new Epub(book.cover);
   const text: string[] = [];
+  const started = performance.now();
   for (const [i, chapter] of chapters.entries()) {
     const title = chapter.title || '第 ' + (i + 1) + ' 章';
+    const info = { index: i + 1, total: chapters.length, title, book: book.title };
+    let eta = '估算中…';
     let refresh = i > 0;
     for (;;) {
       signal.throwIfAborted();
-      ui.update({ label: format ? format.toUpperCase() + ' 下载中' : '正在读取章节',
-        detail: title, chapter: { index: i + 1, total: chapters.length } });
+      const remaining = (performance.now() - started) / 1000 * (chapters.length - i) / Math.max(i, 1);
+      eta = i < 2 ? '估算中…' : remaining < 60 ? '预计不足 1 分钟' : '预计剩余 ' + Math.round(remaining / 60) + ' 分钟';
+      const label = format ? format.toUpperCase() + ' 下载中' : '正在读取章节';
+      ui.update({ label,
+        detail: title, chapter: { ...info, state: 'reading', eta } });
       try {
         if (refresh) {
           reader = await readBook(url, signal);
@@ -95,7 +106,7 @@ export async function downloadBook(url: string, signal: AbortSignal, ui: Feedbac
           readerUrl: url,
           onRetry(attempt, delayMs) {
             ui.update({ label: '正在重试章节', detail: `${title} · 第 ${attempt} 次重试，${delayMs / 1000} 秒后继续`,
-              chapter: { index: i + 1, total: chapters.length } });
+              chapter: { ...info, state: 'retrying' } });
           },
         });
         if (i && format !== ch.format) throw new Error('章节格式与已读章节不一致');
@@ -109,10 +120,12 @@ export async function downloadBook(url: string, signal: AbortSignal, ui: Feedbac
         break;
       } catch (e) {
         signal.throwIfAborted();
-        await ui.retry(`《${title}》读取失败：${e instanceof Error ? e.message : '未知错误'}`);
+        await ui.retry(e instanceof Error ? e.message : '未知错误', title);
         refresh = true;
       }
     }
+    ui.update({ label: format.toUpperCase() + ' 下载中', detail: title,
+      chapter: { ...info, state: 'complete', eta: i + 1 === chapters.length ? '章节已完成' : eta } });
     if (i + 1 < chapters.length) await wait(1500, signal);
   }
   signal.throwIfAborted();
@@ -121,7 +134,7 @@ export async function downloadBook(url: string, signal: AbortSignal, ui: Feedbac
     await recordExport();
     return { label: 'TXT 已提交下载', detail: book.title };
   }
-  ui.update({ label: '正在打包 EPUB…', detail: book.title });
+  ui.update({ label: '正在打包 EPUB…', detail: book.title, packing: true });
   await wait(30, signal);
   await epub.loadCover(book, signal);
   function save(repaired: boolean): DownloadStatus {

@@ -1,11 +1,11 @@
+import { chapterLog } from '../lib/chapter-log';
+import { mountPill, syncReaderTheme, positionDownload, installCatalogAnchor } from '../lib/download-pill';
 import { downloadBook, type DownloadStatus } from '../lib/export';
 import downloadIcon from 'bootstrap-icons/icons/download.svg?raw';
 import repeatIcon from 'bootstrap-icons/icons/arrow-clockwise.svg?raw';
-import closeIcon from 'bootstrap-icons/icons/x.svg?raw';
 import checkIcon from 'bootstrap-icons/icons/check-circle-fill.svg?raw';
-import failureIcon from 'bootstrap-icons/icons/x-circle-fill.svg?raw';
+import failureIcon from 'bootstrap-icons/icons/exclamation-circle-fill.svg?raw';
 import warningIcon from 'bootstrap-icons/icons/exclamation-circle-fill.svg?raw';
-import styles from '../lib/download-pill.css?inline';
 import { imageDetails } from '../lib/image-details';
 import { request } from '../lib/messages';
 
@@ -15,24 +15,21 @@ export default defineContentScript({
   matches: ['https://weread.qq.com/*'],
   main(ctx) {
     const host = document.createElement('div');
-    host.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483646';
+    host.style.cssText = 'display:none;position:fixed;z-index:2147483646';
     const root = host.attachShadow({ mode: 'open' });
-    root.innerHTML = `<style>${styles}</style>
-      <button type="button" class="start" hidden></button>
-      <section class="pill" hidden>
-        <span class="symbol" aria-hidden="true"></span>
-        <output aria-live="polite" aria-atomic="true"><span class="headline"><strong></strong><span class="count"></span></span><span class="detail"></span><button type="button" class="inspect" aria-expanded="false" aria-controls="image-details" hidden></button></output>
-        <button type="button" class="retry" hidden></button>
-        <button type="button" class="close"><span aria-hidden="true">${closeIcon}</span></button>
-      </section>`;
+    mountPill(root);
     const start = root.querySelector<HTMLButtonElement>('.start')!;
+    const statusButton = root.querySelector<HTMLButtonElement>('.status')!;
+    const info = root.querySelector<HTMLElement>('#download-info')!;
     const pill = root.querySelector('section')!;
     const symbol = root.querySelector<HTMLElement>('.symbol')!;
+    const glyph = root.querySelector<HTMLElement>('.glyph')!;
     const label = root.querySelector('strong')!;
     const count = root.querySelector<HTMLElement>('.count')!;
     const detail = root.querySelector<HTMLElement>('.detail')!;
     const again = root.querySelector<HTMLButtonElement>('.retry')!;
     const close = root.querySelector<HTMLButtonElement>('.close')!;
+    const log = chapterLog(root, () => resume?.());
     const images = imageDetails(root, result => {
       show('done', result);
       (result.images ? images.toggle : close).focus();
@@ -50,8 +47,9 @@ export default defineContentScript({
 
     function updateStart() {
       start.hidden = pill.dataset.phase !== 'idle' || downloaded === undefined;
-      if (downloaded !== undefined) {
-        start.innerHTML = `<span aria-hidden="true">${downloaded ? repeatIcon : downloadIcon}</span>${downloaded ? '重新下载' : '下载本书'}`;
+      if (!start.hidden) {
+        start.ariaLabel = start.dataset.tip = downloaded ? '重新下载' : '下载本书';
+        start.innerHTML = downloaded ? repeatIcon : downloadIcon;
       }
     }
     async function loadHistory(book: string) {
@@ -79,7 +77,8 @@ export default defineContentScript({
         void loadHistory(currentBook);
       }
     };
-    chrome.storage.onChanged.addListener(storageChanged);
+    // History notifications are optional. Chrome can revoke storage during reload.
+    chrome.storage?.onChanged?.addListener(storageChanged);
 
     function pauseAutoClose() {
       if (autoCloseTimer === undefined) return;
@@ -101,27 +100,67 @@ export default defineContentScript({
     function show(phase: Phase, status: DownloadStatus) {
       pauseAutoClose();
       autoCloseRemaining = phase === 'done' && !status.warning && !status.images ? 5000 : undefined;
+      statusButton.hidden = phase === 'idle';
+      if (phase === 'idle') setOpen(false);
       pill.hidden = phase === 'idle';
       pill.dataset.phase = phase;
       updateStart();
       pill.classList.toggle('warning', !!status.warning);
       label.textContent = status.label;
+      label.title = status.label;
       detail.textContent = status.images ? '' : status.detail || '';
       detail.title = status.detail || '';
       detail.hidden = !!status.images;
       images.set(status);
       const ch = status.chapter;
-      count.textContent = ch ? `${ch.index} / ${ch.total}` : '';
-      symbol.style.setProperty('--fill', ch ? `${100 * ch.index / ch.total}%` : '0%');
+      if (ch) log.update(ch);
+      if (phase === 'retry') log.fail(status.detail || '读取失败');
+      if (phase === 'idle' || status.images) log.clear();
+      else if (phase === 'done' || phase === 'failed' || phase === 'cancelled') log.finish(phase);
+      const completed = ch ? ch.index - Number(ch.state !== 'complete') : 0;
+      const percent = ch ? Math.floor(100 * completed / ch.total) : 0;
+      count.textContent = ch ? percent + '%' : '';
+      if (ch?.eta) detail.textContent = completed + ' / ' + ch.total + ' 章 · ' + ch.eta;
+      symbol.style.setProperty('--offset', String(status.packing ? 0 : 100 - percent));
       const failure = phase === 'retry' || phase === 'failed';
-      if (failure) symbol.innerHTML = failureIcon;
-      else if (phase === 'done') symbol.innerHTML = status.warning ? warningIcon : checkIcon;
-      else symbol.innerHTML = downloadIcon;
+      const icon = failure ? failureIcon : phase === 'done' ? (status.warning ? warningIcon : checkIcon) : downloadIcon;
+      if (symbol.dataset.state !== phase || phase === 'done') {
+        symbol.dataset.state = phase;
+        glyph.innerHTML = icon;
+      }
       again.hidden = !failure && phase !== 'cancelled';
       again.textContent = phase === 'retry' ? '重试本章' : '重新下载';
       close.title = close.ariaLabel = phase === 'running' || phase === 'retry' ? '取消下载' : '关闭提示';
+      statusButton.dataset.phase = phase;
+      statusButton.classList.toggle('warning', !!status.warning);
+      statusButton.ariaLabel = statusButton.dataset.tip = [label.textContent, count.textContent].filter(Boolean).join(' ');
+      statusButton.classList.toggle('indeterminate', phase === 'running' && !ch && !status.packing);
+      if (phase === 'retry' || phase === 'failed' || status.warning || phase === 'cancelled') setOpen(true, false);
       updateAutoClose();
     }
+
+    function setOpen(open: boolean, showLog = true) {
+      info.hidden = !open;
+      statusButton.setAttribute('aria-expanded', String(open));
+      if (open) {
+        const toggle = root.querySelector<HTMLButtonElement>('.log-toggle')!;
+        if (showLog && !toggle.hidden && toggle.getAttribute('aria-expanded') === 'false') toggle.click();
+      } else {
+        log.collapse();
+        images.collapse();
+      }
+    }
+    statusButton.onclick = () => setOpen(info.hidden);
+    ctx.addEventListener(document, 'pointerdown', event => {
+      if (!info.hidden && !event.composedPath().includes(host)) setOpen(false);
+    });
+    ctx.addEventListener(root, 'keydown', event => {
+      if (event instanceof KeyboardEvent && event.key === 'Escape' && !info.hidden) {
+        event.stopPropagation();
+        setOpen(false);
+        statusButton.focus();
+      }
+    });
     function reset() {
       controller?.abort();
       controller = undefined;
@@ -140,6 +179,10 @@ export default defineContentScript({
         reset();
         if (book) void loadHistory(book);
       }
+      if (book && !document.hidden) {
+        syncReaderTheme(host);
+        positionDownload(host);
+      }
       if (book && !host.isConnected) document.body.append(host);
       if (!book) host.remove();
     }
@@ -147,12 +190,13 @@ export default defineContentScript({
       if (controller) return;
       const job = new AbortController();
       controller = job;
+      log.start();
       try {
         const result = await downloadBook(location.href, job.signal, {
           update(status) { if (controller === job) show('running', status); },
-          retry(message) {
+          retry(message, title) {
             job.signal.throwIfAborted();
-            show('retry', { label: '章节读取失败', detail: message });
+            show('retry', { label: title + '读取失败', detail: message });
             return new Promise<void>((resolve, reject) => {
               const stop = () => reject(job.signal.reason);
               job.signal.addEventListener('abort', stop, { once: true });
@@ -189,14 +233,23 @@ export default defineContentScript({
     ctx.addEventListener(document, 'visibilitychange', updateAutoClose);
     ctx.addEventListener(window, 'focus', updateAutoClose);
     ctx.addEventListener(window, 'blur', updateAutoClose);
+    const removeAnchor = installCatalogAnchor();
+    const layout = new ResizeObserver(() => {
+      if (currentBook && !document.hidden) positionDownload(host);
+    });
+    layout.observe(document.documentElement);
+    ctx.addEventListener(document, 'visibilitychange', syncPage);
+    ctx.addEventListener(window, 'resize', syncPage);
     syncPage();
     ctx.setInterval(syncPage, 450);
     ctx.onInvalidated(() => {
       historyController?.abort();
       historyVersion++;
-      chrome.storage.onChanged.removeListener(storageChanged);
-      reset();
+      layout.disconnect();
+      removeAnchor?.();
       host.remove();
+      reset();
+      if (chrome.runtime?.id) chrome.storage?.onChanged?.removeListener(storageChanged);
     });
   },
 });

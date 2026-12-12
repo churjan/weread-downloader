@@ -17,32 +17,57 @@
 button { font: inherit; cursor: pointer; color: inherit; border: 0; padding: 0; background: transparent }
 button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
 svg { display: block; width: 16px; height: 16px }
-.start, .pill {
+.pill {
+  transform-origin: right center;
   color: var(--ink); background: var(--surface); border: 1px solid var(--border);
-  border-radius: 999px; box-shadow: 0 1px 3px #18223a0a;
+  border-radius: 999px; box-shadow: 0 4px 14px #18223a18, 0 1px 3px #18223a0a;
 }
-.start { display: flex; align-items: center; gap: 8px; padding: 9px 16px; font-weight: 500 }
-.start:hover, .close:hover, .retry:hover { background: var(--hover) }
+
+.start, .status {
+  display: grid; place-items: center; position: relative; border-radius: 50%;
+  width: var(--tool-size, 48px); height: var(--tool-size, 48px);
+  background: var(--tool-bg, var(--surface)); color: #858c96;
+  box-shadow: var(--tool-shadow, 0 4px 20px rgb(0 0 0 / 3%));
+}
+.start:hover, .status:hover { color: var(--ink) }
+.start svg, .glyph svg { width: 20px; height: 20px }
+:is(.start, .status[aria-expanded="false"]):is(:hover, :focus-visible)::after {
+  content: attr(data-tip); position: absolute; left: calc(100% + 6px);
+  top: 50%; transform: translateY(-50%); width: max-content;
+  max-width: var(--tip-width, 180px); color: #858c96;
+  font-size: 12px; font-weight: 400; line-height: 18px;
+  pointer-events: none; overflow-wrap: anywhere;
+}
+:host([data-theme="dark"]) :is(.start, .status)::after { color: var(--muted) }
+:host([data-tip-left]) :is(.start, .status)::after { left: auto; right: calc(100% + 6px) }
+#download-info {
+  position: fixed; left: var(--info-x, 12px); top: var(--info-y, 12px);
+  width: var(--info-width, min(332px, calc(100vw - 24px)));
+  max-height: var(--info-max, calc(100dvh - 24px));
+  display: flex; flex-direction: column; gap: 8px; overflow-y: auto;
+  overscroll-behavior: contain; border-radius: 15px;
+  filter: drop-shadow(0 4px 10px #0001);
+}
+.close:hover, :is(.retry, .batch):hover { background: var(--hover) }
 .pill {
   display: flex; align-items: center; gap: 10px;
-  width: min(300px, calc(100vw - 40px)); min-height: 48px; padding: 6px 10px;
+  width: 100%; min-height: 48px; padding: 6px 10px 6px 16px; flex: none;
 }
 .symbol {
-  position: relative; flex: 0 0 32px; height: 32px; display: grid; place-items: center;
-  color: var(--muted); border-radius: 50%;
+  position: relative; width: 100%; height: 100%; display: grid; place-items: center;
+  color: var(--blue); border-radius: 50%;
 }
-.pill:is([data-phase="running"], [data-phase="cancelled"]) .symbol {
-  background: conic-gradient(var(--blue) var(--fill, 0%), var(--track) 0);
+.ring { display: none; position: absolute; width: 100%; height: 100%; transform: rotate(-90deg) }
+[data-phase="running"] .ring { display: block; border-radius: 50%; box-shadow: inset 0 0 0 3px var(--track) }
+.ring circle { fill: none; stroke: currentColor; stroke-width: 2; stroke-dasharray: 100; stroke-dashoffset: var(--offset, 100) }
+@media (prefers-reduced-motion: no-preference) {
+  .ring circle { transition: stroke-dashoffset 220ms ease-out }
 }
-.pill:is([data-phase="running"], [data-phase="cancelled"]) .symbol::before {
-  content: ""; position: absolute; inset: 2px; border-radius: inherit; background: var(--surface);
-}
-.symbol svg { position: relative }
-.pill:is([data-phase="done"], [data-phase="failed"], [data-phase="retry"]) .symbol svg { width: 23px; height: 23px }
+.status:is([data-phase="done"], [data-phase="failed"], [data-phase="retry"]) .glyph svg { width: 23px; height: 23px }
 output { flex: 1; min-width: 0; display: block }
 .headline { display: flex; align-items: baseline; gap: 10px; white-space: nowrap }
 strong { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis }
-.count { font-size: 14px; font-variant-numeric: tabular-nums }
+.count { color: var(--blue); font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums }
 .detail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; line-height: 17px }
 .pill:is([data-phase="failed"], [data-phase="retry"]) { border-radius: 24px }
 .pill:is([data-phase="failed"], [data-phase="retry"]) .detail { white-space: normal; overflow-wrap: anywhere }
@@ -51,35 +76,134 @@ strong { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ell
   place-items: center; color: var(--muted); margin-left: 3px;
 }
 .close svg { width: 20px; height: 20px }
-.retry { flex: none; padding: 4px; border-radius: 5px; color: var(--blue); font-size: 12px }
+:is(.retry, .batch) { flex: none; padding: 4px; border-radius: 5px; color: var(--blue); font-size: 12px }
 [data-phase="done"] .symbol { color: var(--success) }
 [data-phase="failed"] .symbol, [data-phase="retry"] .symbol { color: var(--failure) }
-.pill[data-phase="done"].warning .symbol { color: var(--warning) }
+.status[data-phase="done"].warning .symbol { color: var(--warning) }
 .inspect {
   display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 12px; line-height: 17px; color: var(--warning); text-decoration: underline; text-underline-offset: 2px;
+  font-size: 12px; line-height: 17px; color: var(--muted);
 }
-#image-details {
-  position: absolute; right: 0; bottom: calc(100% + 8px); display: flex; flex-direction: column;
-  width: min(360px, calc(100vw - 40px)); max-height: min(430px, calc(100dvh - 96px));
+:is(#image-details, #chapter-log) {
+  flex: none; display: flex; flex-direction: column;
+  width: 100%; max-height: min(430px, calc(100dvh - 96px));
   background: var(--surface); color: var(--ink); border: 1px solid var(--border);
   border-radius: 14px; box-shadow: 0 4px 18px #18223a1a; overflow: hidden;
 }
-#image-details header, #image-details footer, .issue-actions {
+:is(#image-details, #chapter-log) header, :is(#image-details, #chapter-log) footer, .issue-actions {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
 }
-#image-details header, #image-details footer { padding: 10px 14px }
+:is(#image-details, #chapter-log) header, :is(#image-details, #chapter-log) footer { padding: 10px 14px }
 #image-details ul { margin: 0; padding: 0 14px; list-style: none; overflow-y: auto; overscroll-behavior: contain }
-#image-details li { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere }
-#image-details b { font-weight: 600 }
-#image-details li, #image-details footer, #image-details button { font-size: 12px }
-#image-details .source, #image-details footer span { color: var(--muted) }
+:is(#image-details, #chapter-log) li { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere }
+:is(#image-details, #chapter-log) b { font-weight: 600 }
+:is(#image-details, #chapter-log) li, :is(#image-details, #chapter-log) footer, :is(#image-details, #chapter-log) button { font-size: 12px }
+:is(#image-details, #chapter-log) .source, :is(#image-details, #chapter-log) footer span { color: var(--muted) }
 .issue-actions .reason { color: var(--warning) }
-#image-details button { flex: none; padding: 4px; color: var(--blue); border-radius: 4px }
-#image-details button:hover:enabled { background: var(--hover) }
-#image-details button:disabled { color: var(--muted); cursor: default }
-#image-details footer { border-top: 1px solid var(--border) }
-@media (prefers-color-scheme: dark) {
-  :host { --surface: #282a2e; --ink: #eef0f3; --muted: #b1b7c0; --border: #484b51; --track: #454a51; --blue: #70acff; --hover: #383c42 }
-  :host { --success: #86efac; --failure: oklch(0.704 0.191 22.216); --warning: #fcd34d }
+:is(#image-details, #chapter-log) button { flex: none; padding: 4px; color: var(--blue); border-radius: 4px }
+:is(#image-details, #chapter-log) button:hover:enabled { background: var(--hover) }
+:is(#image-details, #chapter-log) button:disabled { color: var(--muted); cursor: default }
+:is(#image-details, #chapter-log) footer { border-top: 1px solid var(--border) }
+.inspect:hover { color: var(--blue) }
+.batch:disabled { color: var(--muted); cursor: wait }
+:host([data-theme="dark"]) {
+  --surface: #30343b; --ink: #eef0f3; --muted: #c2c9d3; --border: #525862;
+  --track: #505761; --blue: #70acff; --hover: #383c42;
+  --success: #86efac; --failure: #ff8080; --warning: #fcd34d;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-phase="done"] .glyph svg { animation: appear 200ms ease-out }
+  button { transition: background-color 150ms, color 150ms }
+}
+.indeterminate .ring circle { stroke-dasharray: 25 75; stroke-dashoffset: 0 }
+@media (prefers-reduced-motion: no-preference) {
+  .indeterminate .ring { animation: spin 1.2s linear infinite }
+}
+@keyframes appear { from { opacity: 0; transform: scale(.7) } }
+.log-toggle {
+  flex: none; width: 28px; height: 28px; display: grid; place-items: center;
+  color: var(--ink); border-radius: 50%;
+}
+.log-toggle:hover { background: var(--hover) }
+.log-toggle[aria-expanded="false"] svg { transform: rotate(180deg) }
+.pill:has(.log-toggle:not([hidden])) { gap: 7px; cursor: pointer }
+.log-toggle:not([hidden]) ~ .close { margin-left: 6px }
+.log-toggle:not([hidden]) ~ .close::before {
+  content: ""; position: absolute; left: -7px; top: 6px;
+  width: 1px; height: 16px; background: var(--border); pointer-events: none;
+}
+#download-info:has(#chapter-log:not([hidden])) {
+  gap: 0; overflow: clip; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--border); box-shadow: 0 4px 18px #18223a14;
+}
+#download-info:has(#chapter-log:not([hidden])) .pill {
+  border: 0; border-radius: 0; box-shadow: none; min-height: 0; padding: 8px 10px 2px 14px;
+}
+#download-info:has(#chapter-log:not([hidden])) strong { font-weight: 600 }
+#download-info:has(#chapter-log:not([hidden])) .pill:is([data-phase="running"], [data-phase="done"]:not(.warning)) .detail { display: none }
+#download-info:has(#chapter-log:not([hidden])) .pill[data-phase="retry"] :is(.retry,.detail) { display: none }
+#chapter-log {
+  flex: 0 1 auto; min-height: 0; max-height: min(420px, calc(100dvh - 96px));
+  border: 0; border-radius: 0; box-shadow: none;
+}
+.book-title {
+  padding: 0 14px 10px 9px; white-space: nowrap; overflow: hidden; color: var(--muted);
+  text-overflow: ellipsis; font-size: 13px; flex: none;
+}
+#chapter-log progress {
+  appearance: none; display: block; height: 4px; flex: none;
+  margin: 0 14px; width: calc(100% - 28px); border: 0;
+}
+#chapter-log progress::-webkit-progress-bar { background: var(--track); border-radius: 4px }
+#chapter-log progress::-webkit-progress-value { background: var(--blue); border-radius: 4px }
+.progress-meta {
+  display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  margin: 8px 14px 11px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+#chapter-log ol {
+  flex: 1 1 auto; min-height: 0;
+  padding: 8px 0; margin: 0 7px; list-style: none; border-top: 1px solid var(--border);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
+#chapter-log li {
+  position: relative;
+  grid-template-columns: 14px minmax(0,1fr) max-content; align-items: center;
+  column-gap: 8px; padding: 8px 7px; border: 0; border-radius: 6px; font-size: 13px;
+}
+#chapter-log li:has(.chapter-state:not(.sr-only)) { grid-template-columns: 14px minmax(0,1fr) auto max-content }
+#chapter-log li[data-state="reading"] {
+  background: color-mix(in srgb, var(--blue) 8%, var(--surface)); color: var(--blue);
+}
+#chapter-log li[data-state="reading"] time { color: inherit }
+#chapter-log footer { margin: 0 7px; padding: 8px 7px; min-height: 41px }
+#chapter-log footer button::after { content: " ›" }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.chapter-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#chapter-log time, #chapter-log footer span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right }
+.chapter-state { color: var(--muted) }
+#chapter-log i {
+  display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%;
+  border: 1.5px solid currentColor; color: var(--muted); font: bold 10px/1 system-ui;
+}
+#chapter-log [data-state="complete"] i { color: var(--success); border: 0 }
+#chapter-log i svg { width: 14px; height: 14px }
+#chapter-log [data-state="reading"] :is(i,.chapter-state) { color: var(--blue) }
+#chapter-log [data-state="retrying"] :is(i,.chapter-state), .chapter-state.recovered { color: var(--warning) }
+#chapter-log [data-state="failed"] :is(i,.chapter-state), .chapter-error { color: var(--failure) }
+#chapter-log [data-state="failed"] i::before { content: "!" }
+#chapter-log :is([data-state="reading"],[data-state="retrying"]) i { border-right-color: transparent }
+.chapter-error { grid-column: 2 / -1; overflow-wrap: anywhere }
+.chapter-error button { margin-left: 5px }
+@media (prefers-reduced-motion: no-preference) {
+  #chapter-log :is([data-state="reading"],[data-state="retrying"]) i { animation: spin .9s linear infinite }
+  #chapter-log { animation: reveal 160ms ease-out }
+  #chapter-log progress::-webkit-progress-value { transition: width 200ms ease-out }
+  .log-toggle svg { transition: transform 160ms ease-out }
+}
+@keyframes spin { to { transform: rotate(360deg) } }
+@keyframes reveal { from { opacity: 0; transform: translateY(6px) } }
+@media (max-width: 360px) {
+  .pill:has(.log-toggle:not([hidden])) { gap: 4px; padding-inline: 7px }
+  .log-toggle:not([hidden]) ~ .close { margin-left: 9px }
+  #chapter-log li { column-gap: 4px }
 }

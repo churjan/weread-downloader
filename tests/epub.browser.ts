@@ -1,3 +1,7 @@
+import { chapterLog } from '../lib/chapter-log';
+import { installCatalogAnchor, mountPill, positionDownload, syncReaderTheme } from '../lib/download-pill';
+import { imageDetails } from '../lib/image-details';
+import type { ImageIssue } from '../lib/epub';
 import { Epub } from '../lib/epub';
 import { unzipSync, strFromU8 } from 'fflate';
 import type { Request } from '../lib/messages';
@@ -142,6 +146,175 @@ export async function runEpubBrowserTests() {
     await mixed.add('正文', '<p>需要保留的正文</p><img src="../Images/device_phone_frontcover.jpg" />', '', signal);
     check(strFromU8(unzipSync(mixed.build(coverBook, signal))['EPUB/ch1.xhtml']!).includes('需要保留的正文'),
       '封面占位图与正文混排时不替换整章内容');
+    const host = document.createElement('div');
+    const root = host.attachShadow({ mode: 'open' });
+    mountPill(root);
+    document.body.append(host);
+    const reader = document.createElement('div');
+    reader.className = 'readerContent';
+    reader.innerHTML = '<div class="app_content" style="background:#1c1c1d"></div>';
+    document.body.append(reader);
+    const start = root.querySelector<HTMLButtonElement>('.start')!;
+    start.hidden = false;
+    syncReaderTheme(host);
+    await Promise.all(start.getAnimations().map(animation => animation.finished));
+    check(getComputedStyle(start).backgroundColor === 'rgb(48, 52, 59)', '夜间正文背景下下载按钮显示深灰色');
+    reader.firstElementChild!.setAttribute('style', 'background:white');
+    syncReaderTheme(host);
+    await Promise.all(start.getAnimations().map(animation => animation.finished));
+    check(getComputedStyle(start).backgroundColor === 'rgb(255, 255, 255)', '阅读器切换日间模式后按钮恢复浅色');
+    const removeAnchor = installCatalogAnchor();
+    host.style.position = 'fixed';
+    positionDownload(host);
+    check(!start.getClientRects().length, '目录未挂载时不显示临时下载入口');
+    const controls = document.createElement('div');
+    controls.className = 'readerControls';
+    controls.style.cssText = 'position:fixed;right:100px;top:160px';
+    controls.innerHTML = '<div style="margin-bottom:24px"><div class="readerControls_item catalog" style="width:48px;height:48px;background:#1c1c1d;box-shadow:0 4px 20px #0001"></div></div><div style="height:48px"></div>';
+    document.body.append(controls);
+    const catalog = controls.querySelector('.catalog')!;
+    const original = catalog.getBoundingClientRect();
+    positionDownload(host);
+    await Promise.all(start.getAnimations().map(animation => animation.finished));
+    const bounds = start.getBoundingClientRect();
+    check(bounds.width === 48 && bounds.height === 48 && bounds.left === original.left &&
+      original.top - bounds.bottom === 24 && catalog.getBoundingClientRect().top === original.top,
+      '下载按钮与原生目录对齐，间距 24px 且不移动目录');
+    check(getComputedStyle(start).backgroundColor === getComputedStyle(catalog).backgroundColor &&
+      getComputedStyle(start).boxShadow === getComputedStyle(catalog).boxShadow, '下载入口沿用目录背景和阴影');
+    start.dataset.tip = '重新下载';
+    start.focus();
+    const tip = getComputedStyle(start, '::after');
+    check(tip.left === '54px' && tip.fontSize === '12px' && tip.color === 'rgb(133, 140, 150)' &&
+      tip.backgroundColor === 'rgba(0, 0, 0, 0)', '下载提示在图标右侧 6px 显示无底色灰字');
+    start.blur();
+    const infoBox = root.querySelector<HTMLElement>('#download-info')!;
+    infoBox.hidden = false;
+    check(infoBox.getBoundingClientRect().right < bounds.left, '详情面板向工具栏左侧展开');
+    if (removeAnchor) {
+      controls.style.right = '115px';
+      check(start.getBoundingClientRect().left === catalog.getBoundingClientRect().left &&
+        start.getBoundingClientRect().left === bounds.left - 15, '目录横移 15px 时下载按钮同帧跟随，无需轮询');
+      controls.style.right = '100px';
+    }
+    controls.style.right = '32px';
+    positionDownload(host);
+    check(host.hasAttribute('data-tip-left'), '右侧空间不足时提示移到左侧');
+    controls.style.top = '20px';
+    positionDownload(host);
+    const compact = start.getBoundingClientRect();
+    check(compact.top >= 0 && compact.right <= catalog.getBoundingClientRect().left, '顶部空间不足时避开目录');
+    controls.remove();
+    removeAnchor?.();
+    start.hidden = true;
+    reader.remove();
+    const pill = root.querySelector('section')!;
+    pill.hidden = false;
+    pill.style.width = '280px';
+    pill.dataset.phase = 'retry';
+    root.querySelector('strong')!.textContent = '很长的章节名称'.repeat(8) + '读取失败';
+    const retry = root.querySelector<HTMLButtonElement>('.retry')!;
+    retry.hidden = false;
+    retry.textContent = '重试本章';
+    check(pill.scrollWidth <= pill.clientWidth && retry.offsetWidth >= 48 && retry.offsetHeight < 32,
+      '窄窗口长章节名保留完整重试按钮');
+    retry.hidden = true;
+    pill.dataset.phase = 'running';
+    root.querySelector('strong')!.textContent = 'EPUB 下载中';
+    let resumed = 0;
+    const log = chapterLog(root, () => resumed++);
+    const toggle = root.querySelector<HTMLButtonElement>('.log-toggle')!;
+    const logPanel = root.querySelector<HTMLElement>('#chapter-log')!;
+    const rows = () => logPanel.querySelectorAll('li');
+    log.start();
+    const info = { index: 7, total: 10, book: '测试书籍', title: '第七章' };
+    for (let i = 1; i <= 6; i++) log.update({ ...info, index: i, title: '第' + i + '章', state: 'complete' });
+    log.update({ ...info, state: 'reading', eta: '预计剩余 1 分钟' });
+    check(!toggle.hidden && logPanel.hidden && !rows().length, '下载详情默认收起，不渲染隐藏的章节行');
+    root.querySelector('output')!.click();
+    check(!logPanel.hidden && rows().length === 6 && rows()[0]?.textContent?.includes('第七章正在下载'),
+      '点击进度展开最近六章，当前章节置顶');
+    const checkmark = rows()[1]!.querySelector('svg.bi-check-circle-fill');
+    check(checkmark?.getBoundingClientRect().width === 14 && !rows()[0]!.querySelector('svg.bi-check-circle-fill'),
+      '已完成章节使用 14px 实心对勾，下载中保留进度环');
+    const bar = logPanel.querySelector('progress')!;
+    check(bar.value === 6 && bar.max === 10 && logPanel.querySelector('.progress-meta')!.textContent === '已完成 6 / 10 项预计剩余 1 分钟',
+      '进度条仅计入完成项，显示剩余时间');
+    check(getComputedStyle(infoBox).rowGap === '0px' && getComputedStyle(logPanel).borderTopWidth === '0px' &&
+      getComputedStyle(pill).boxShadow === 'none' && !logPanel.querySelector('header'),
+      '展开后共用实色卡片，移除重复标题');
+    check(!logPanel.querySelector('footer span')!.textContent!.includes('0 分') &&
+      rows()[1]!.querySelector('.chapter-state')!.getBoundingClientRect().width === 1,
+      '不足一分钟仅显示秒数，已完成状态不占用标题列');
+    for (const theme of ['dark', 'light']) {
+      host.dataset.theme = theme;
+      check(getComputedStyle(infoBox).backgroundColor === (theme === 'dark' ? 'rgb(48, 52, 59)' : 'rgb(255, 255, 255)') &&
+        getComputedStyle(rows()[0]!).backgroundColor !== getComputedStyle(rows()[1]!).backgroundColor,
+        theme + ' 模式下当前章节有独立高亮');
+    }
+    const closeButton = root.querySelector<HTMLButtonElement>('.close')!;
+    const closeStyle = getComputedStyle(closeButton);
+    const closeBox = closeButton.getBoundingClientRect();
+    const cross = closeButton.querySelector('svg')!.getBoundingClientRect();
+    check(closeStyle.borderRadius === '50%' && closeBox.width === closeBox.height &&
+      Math.abs(closeBox.left + closeBox.width / 2 - cross.left - cross.width / 2) < 0.5 &&
+      parseFloat(getComputedStyle(closeButton, '::before').left) < 0,
+      '展开详情时关闭按钮保持圆形，图标居中且分隔线独立');
+    log.update({ ...info, state: 'retrying' });
+    log.fail('网络连接中断');
+    check(rows()[0]?.textContent?.includes('网络连接中断'), '失败行保留具体原因');
+    rows()[0]!.querySelector('button')!.click();
+    check(resumed === 1, '失败行可触发本章重试');
+    log.update({ ...info, state: 'reading' });
+    log.update({ ...info, state: 'complete' });
+    check(Number(bar.value) === 7 && rows()[0]?.textContent?.includes('重试 2 次后完成') && rows().length === 6, '同一行累计自动与手动重试次数');
+    logPanel.querySelector('footer button')!.dispatchEvent(new MouseEvent('click'));
+    check(rows().length === 7 && rows()[6]?.textContent?.includes('第1章'), '展开全部记录可回看首章');
+    log.update({ ...info, index: 8, title: '<b>第八章</b>'.repeat(10), state: 'reading' });
+    log.finish('cancelled');
+    check(rows().length === 8 && !rows()[0]!.querySelector('b') && rows()[0]?.textContent?.includes('已取消'),
+      '新章节安全显示标题，取消后停止计时并保留记录');
+    logPanel.style.width = '280px';
+    logPanel.style.animation = 'none';
+    const chapterList = logPanel.querySelector('ol')!;
+    infoBox.style.setProperty('--info-max', '250px');
+    const footer = logPanel.querySelector('footer')!;
+    const footerTop = footer.getBoundingClientRect().top;
+    const progressTop = bar.getBoundingClientRect().top;
+    chapterList.scrollTop = chapterList.scrollHeight;
+    check(getComputedStyle(infoBox).overflowY === 'clip' && chapterList.scrollTop > 0 &&
+      footer.getBoundingClientRect().top === footerTop && bar.getBoundingClientRect().top === progressTop &&
+      footer.getBoundingClientRect().bottom <= infoBox.getBoundingClientRect().bottom &&
+      rows()[7]!.getBoundingClientRect().bottom <= footerTop,
+      '全部记录仅滚动章节列表，进度和底栏固定且末章可见');
+    infoBox.style.removeProperty('--info-max');
+    check(chapterList.scrollWidth <= chapterList.clientWidth && logPanel.scrollWidth <= logPanel.clientWidth,
+      '窄窗口章节记录没有横向溢出');
+    logPanel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    check(logPanel.hidden && toggle.getAttribute('aria-expanded') === 'false', 'Escape 收起详情');
+    log.start();
+    check(toggle.hidden && logPanel.hidden && !rows().length, '重新下载时清空上一任务的记录');
+    const panel = imageDetails(root, () => {});
+    const batch = root.querySelector<HTMLButtonElement>('.batch')!;
+    const retries: string[] = [];
+    const issues: ImageIssue[] = ['失败', '成功', '跳过'].map(name => ({
+      name, location: '第一章', source: '', reason: '缺图', repaired: false,
+    }));
+    issues[0]!.retry = async () => { retries.push('失败'); throw new Error('连接中断'); };
+    issues[1]!.retry = async () => { retries.push('成功'); issues[1]!.repaired = true; };
+    const status = { label: '缺图', images: { issues, save: () => ({ label: '已保存' }) } };
+    panel.set(status);
+    batch.click();
+    check(batch.disabled, '批量重试期间禁止重复点击');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    check(retries.join() === '失败,成功' && !root.querySelector<HTMLButtonElement>('.save')!.disabled,
+      '单张失败后继续重试，跳过不支持的资源并允许另存修复版');
+    issues[1]!.repaired = false;
+    batch.click();
+    panel.set({ label: '' });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    check(batch.hidden && retries.length === 3, '关闭提示后停止后续重试');
+    host.remove();
     return checks;
   } finally {
     if (previous) Object.defineProperty(globalThis, 'chrome', previous);
